@@ -66,7 +66,7 @@ nav button{border:0;background:none;color:#82798b;font-size:10px;display:flex;fl
    <button class="action" onclick="show('reports')"><span class="ico">📊</span>Relatórios</button>
    <button class="action" onclick="show('settings')"><span class="ico">⚙️</span>Configurações</button>
   </div></div>
-  <div class="notice"><b>Privacidade:</b> esta primeira versão guarda os dados neste navegador e neste aparelho. Faça backups regulares. Ainda não use dados reais de saúde ou financeiros até concluirmos os controles de segurança e exportação.</div>
+  <div class="notice"><b>Privacidade:</b> esta primeira versão guarda os dados neste navegador e neste aparelho. Faça backups regulares. Antes de inserir dados reais, faça um backup de teste e confirme que consegue restaurá-lo.</div>
  </section>
  <section id="students" class="view">
   <button class="back" onclick="show('dashboard')">← Início</button><div class="section-title"><h2>Alunos</h2><span>Cadastro local</span></div>
@@ -114,7 +114,7 @@ nav button{border:0;background:none;color:#82798b;font-size:10px;display:flex;fl
  </section>
  <section id="reports" class="view">
   <button class="back" onclick="show('dashboard')">← Início</button><div class="section-title"><h2>Relatórios</h2><span>Exportação</span></div>
-  <div class="panel"><h3>Backup dos dados</h3><p class="muted">Exporte uma cópia dos cadastros e lançamentos deste aparelho. A restauração será adicionada na próxima etapa.</p><button class="btn" onclick="backup()">Exportar backup JSON</button></div>
+  <div class="panel"><h3>Backup dos dados</h3><p class="muted">Exporte uma cópia criptografada dos dados deste aparelho. Guarde o arquivo fora do celular, por exemplo em um dos seus e-mails.</p><div class="row"><button class="btn" onclick="backup()">Exportar backup</button><button class="btn secondary" onclick="document.getElementById('restoreFile').click()">Restaurar backup</button></div><input id="restoreFile" type="file" accept=".json,application/json" style="display:none" onchange="restoreBackup(event)"><p class="muted" style="margin-top:10px">A restauração substitui os dados atuais pelos dados contidos no arquivo. Você precisará da senha ou do código de recuperação que estavam ativos quando aquele backup foi criado.</p><div id="backupStatus" class="muted" style="margin-top:8px"></div></div>
  </section>
  <section id="settings" class="view">
   <button class="back" onclick="show('dashboard')">← Início</button><div class="section-title"><h2>Configurações</h2><span>Projeto</span></div>
@@ -124,9 +124,9 @@ nav button{border:0;background:none;color:#82798b;font-size:10px;display:flex;fl
 <div class="field"><label>WhatsApp pessoal</label><input id="adminPhone1" type="tel" value=""></div>
 <div class="field"><label>WhatsApp do Purna</label><input id="adminPhone2" type="tel" value=""></div>
 <button class="btn" onclick="saveAdmin()">Salvar contatos administrativos</button><div id="adminSaved" class="muted" style="margin-top:9px"></div></div>
-<div class="panel"><h3>Segurança e backup</h3><div class="muted">Os dados ficam armazenados localmente neste navegador e aparelho. Exporte cópias regularmente e guarde-as em local seguro.</div>
-<div class="row" style="margin-top:12px"><button class="btn" onclick="backup()">Exportar backup</button><button class="btn secondary" onclick="shareBackup()">Compartilhar backup</button></div>
-<div class="notice">A exportação atual gera um arquivo JSON sem criptografia. Este formulário já permite preparar cadastros, mas não insira problemas de saúde nem outros dados sensíveis reais até implementarmos criptografia, bloqueio por senha e restauração protegida. Para o piloto, use apenas dados administrativos não sensíveis.</div></div>
+<div class="panel"><h3>Segurança e backup</h3><div class="muted">Os dados são criptografados no aparelho. Faça backups frequentes e guarde os arquivos em local privado. Não envie arquivos de backup ao GitHub.</div>
+<div class="row" style="margin-top:12px"><button class="btn" onclick="backup()">Exportar backup</button><button class="btn secondary" onclick="document.getElementById('restoreFile').click()">Restaurar backup</button></div>
+<div class="notice">A restauração substitui os dados atuais. Use somente um backup do Purna Gestão e mantenha a senha ou o código de recuperação correspondente ao momento em que ele foi criado. A senha e o código nunca devem ser enviados junto com o backup.</div></div>
 <div class="panel"><h3>Dados locais</h3><div class="muted">Armazenamento: navegador deste aparelho. Sem sincronização em nuvem nesta versão.</div><div class="notice">O perfil administrativo identifica os contatos do responsável, mas ainda não é uma tela de autenticação com senha. O bloqueio de acesso e a criptografia serão etapas obrigatórias antes da operação com dados pessoais e de saúde.</div></div>
  </section>
 </main>
@@ -173,6 +173,27 @@ db.students.push({name,phone:document.getElementById('activePhone').value.trim()
 function addFinance(){let desc=document.getElementById('finDesc').value.trim(),value=Number(document.getElementById('finValue').value);if(!desc||!value||value<0){alert('Informe descrição e valor válido.');return}db.finance.push({type:document.getElementById('finType').value,desc,value,date:document.getElementById('finDate').value||new Date().toISOString().slice(0,10)});document.getElementById('finDesc').value='';document.getElementById('finValue').value='';save()}
 function backup(){let v=localStorage.getItem(VAULT);if(!v){alert("Nenhum cofre criado.");return}let blob=new Blob([JSON.stringify({app:"Purna Gestão",version:1,exportedAt:new Date().toISOString(),encryptedVault:JSON.parse(v)},null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="purna-backup-criptografado-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)}
 function shareBackup(){backup();alert("Backup criptografado exportado. Anexe ao e-mail. Nunca envie junto a senha ou o código de recuperação.")}
+async function restoreBackup(event){
+ const input=event.target, file=input.files&&input.files[0], status=document.getElementById("backupStatus");
+ if(!file)return;
+ try{
+  const text=await file.text(), pack=JSON.parse(text), v=pack.encryptedVault;
+  if(pack.app!=="Purna Gestão"||!v||v.v!==1||!v.ps||!v.rs||!v.pw||!v.rc||!v.data||!v.data.iv||!v.data.cipher){
+   throw new Error("Arquivo não reconhecido como backup válido do Purna Gestão.");
+  }
+  const ok=confirm("ATENÇÃO: restaurar este backup substituirá todos os dados atualmente salvos neste aparelho. Você tem a senha ou o código de recuperação correspondente a este backup? Deseja continuar?");
+  if(!ok){input.value="";return;}
+  const current=localStorage.getItem(VAULT);
+  if(current)localStorage.setItem("purnaVaultRollbackV1",current);
+  localStorage.setItem(VAULT,JSON.stringify(v));
+  status.textContent="Backup importado. O aplicativo será reiniciado. Entre com a senha ou use o código de recuperação daquele backup.";
+  alert("Backup importado. O Purna Gestão será reiniciado para você desbloquear os dados restaurados.");
+  location.reload();
+ }catch(err){
+  status.textContent=err.message||"Não foi possível restaurar este arquivo.";
+  alert(status.textContent);
+ }finally{input.value=""}
+}
 function saveAdmin(){admin={email1:document.getElementById('adminEmail1').value.trim(),email2:document.getElementById('adminEmail2').value.trim(),phone1:document.getElementById('adminPhone1').value.trim(),phone2:document.getElementById('adminPhone2').value.trim()};persist();document.getElementById('adminSaved').textContent='Contatos salvos no cofre criptografado.'}
 function render(){document.getElementById('studentsCount').textContent=db.students.length;let inc=db.finance.filter(x=>x.type==='income').reduce((s,x)=>s+x.value,0),exp=db.finance.filter(x=>x.type==='expense').reduce((s,x)=>s+x.value,0);document.getElementById('income').textContent=money(inc);document.getElementById('expenses').textContent=money(exp);
 let sl=document.getElementById('studentList');sl.innerHTML=db.students.length?db.students.map((s,i)=>`<div class="listitem"><b>${esc(s.name)}</b><div class="muted">${esc(s.origin||'Origem não informada')} · ${esc(s.type)}</div></div>`).join(''):'<div class="empty">Nenhum aluno cadastrado.</div>';
