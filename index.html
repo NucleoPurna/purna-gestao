@@ -284,12 +284,23 @@ if ("serviceWorker" in navigator) {
  <div style="max-width:560px;margin:18px auto;background:#fff;border-radius:18px;padding:20px">
   <h2 style="color:#56327c;margin-top:0">Editar cadastro do aluno</h2>
   <div id="studentEditFields"></div>
+  <button class="btn secondary" style="width:100%;margin-top:12px" onclick="openStudentScheduler()">Agendar aula</button>
   <div class="row" style="margin-top:14px"><button class="btn" onclick="saveStudentEdit()">Salvar alterações</button><button class="btn secondary" onclick="closeStudentEdit()">Cancelar</button></div>
   <div id="studentEditError" class="muted" style="margin-top:8px"></div>
  </div>
 </div>
+<div id="studentSchedulerModal" style="display:none;position:fixed;inset:0;z-index:60;background:#21152dcc;overflow:auto;padding:18px">
+ <div style="max-width:560px;margin:18px auto;background:#fff;border-radius:18px;padding:20px">
+  <h2 style="color:#56327c;margin-top:0">Agendar aula</h2>
+  <div class="field"><label>Data da aula</label><input id="studentScheduleDate" type="date" onchange="renderStudentScheduleOptions()"></div>
+  <div id="studentScheduleOptions" class="muted">Escolha uma data para ver as turmas disponíveis.</div>
+  <div id="studentScheduleError" class="muted" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:14px"><button class="btn" onclick="saveStudentAppointment()">Salvar agendamento</button><button class="btn secondary" onclick="closeStudentScheduler()">Cancelar</button></div>
+ </div>
+</div>
 <script>
 let editingStudentIndex=null;
+let scheduleStudentIndex=null, selectedScheduleClassIndex=null;
 const studentEditFields=[
  ['name','Nome completo','text'],['phone','Celular / WhatsApp','tel'],['birth','Data de nascimento','date'],['startDate','Data da primeira aula','date'],
  ['origin','Origem do aluno','text'],['type','Plano / tipo de vínculo','text'],['amount','Valor do plano / mensalidade (R$)','number'],['payment','Forma de pagamento','text'],
@@ -307,6 +318,13 @@ function editStudent(index){
  document.getElementById('studentEditModal').style.display='block';
 }
 function closeStudentEdit(){document.getElementById('studentEditModal').style.display='none';editingStudentIndex=null}
+function localDateISO(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
+function weekdayFromISO(date){const p=date.split("-").map(Number);return ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"][new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay()]}
+function openStudentScheduler(){if(editingStudentIndex===null||!db.students[editingStudentIndex])return;scheduleStudentIndex=editingStudentIndex;selectedScheduleClassIndex=null;const input=document.getElementById("studentScheduleDate");input.value=localDateISO();document.getElementById("studentScheduleError").textContent="";document.getElementById("studentSchedulerModal").style.display="block";renderStudentScheduleOptions()}
+function closeStudentScheduler(){document.getElementById("studentSchedulerModal").style.display="none";scheduleStudentIndex=null;selectedScheduleClassIndex=null}
+function renderStudentScheduleOptions(){const date=document.getElementById("studentScheduleDate").value,box=document.getElementById("studentScheduleOptions");selectedScheduleClassIndex=null;if(!date){box.textContent="Escolha uma data para ver as turmas disponíveis.";return}const day=weekdayFromISO(date),available=classes.map((c,i)=>({c,i})).filter(x=>x.c[0]===day);if(!available.length){box.innerHTML="<div class=\"empty\">Não há aulas cadastradas para esta data.</div>";return}box.innerHTML=available.map(({c,i})=>"<button type=\"button\" class=\"listitem\" style=\"display:block;width:100%;text-align:left;margin:0 0 8px\" onclick=\"selectStudentScheduleClass("+i+",this)\"><b>"+esc(c[0])+" · "+esc(c[1])+"</b><div class=\"muted\">"+esc(c[2])+" · "+esc(c[3])+"</div></button>").join("")}
+function selectStudentScheduleClass(index,button){selectedScheduleClassIndex=index;document.querySelectorAll("#studentScheduleOptions button").forEach(b=>{b.style.borderColor="";b.style.background="#fff"});button.style.borderColor="#56327c";button.style.background="#eee8f5"}
+async function saveStudentAppointment(){const error=document.getElementById("studentScheduleError"),date=document.getElementById("studentScheduleDate").value;if(scheduleStudentIndex===null||!db.students[scheduleStudentIndex]){error.textContent="Cadastro do aluno não localizado.";return}if(!date||selectedScheduleClassIndex===null){error.textContent="Escolha a data e uma turma.";return}const student=db.students[scheduleStudentIndex],index=selectedScheduleClassIndex,key=attendanceKey(date,index);if(!Array.isArray(student.appointments))student.appointments=[];const exists=student.appointments.some(a=>a.date===date&&Number(a.classIndex)===index);if(!exists)student.appointments.push({date,classIndex:index});if(!db.attendance)db.attendance={};if(!db.attendance[key])db.attendance[key]={date,index,students:[]};const rec=db.attendance[key];if(!rec.students.some(a=>Number(a.studentId)===scheduleStudentIndex)){if(rec.students.length>=13){error.textContent="Limite de 12 alunos + 1 vaga extra atingido nesta aula.";return}rec.students.push({studentId:scheduleStudentIndex,name:student.name,status:"aguardando"})}try{await persist();closeStudentScheduler();alert("Aula agendada para "+student.name+" em "+date.split("-").reverse().join("/")+" · "+classes[index][1]+".")}catch(err){console.error(err);error.textContent="Não foi possível salvar o agendamento. Mantenha o aplicativo aberto e tente novamente."}}
 async function saveStudentEdit(){
  if(editingStudentIndex===null||!db.students[editingStudentIndex])return;
  const updated={...db.students[editingStudentIndex]};
