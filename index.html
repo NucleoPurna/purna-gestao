@@ -95,7 +95,7 @@ nav button{border:0;background:none;color:#82798b;font-size:10px;display:flex;fl
    <div class="field"><label>Tipo de primeira aula</label><select id="studentType"><option>Pix · R$ 20</option><option>Wellhub</option><option>TotalPass</option><option>Convidado · cortesia</option></select></div>
    <button class="btn" onclick="addStudent()">Salvar primeira aula</button>
   </div>
-  <div class="panel"><h3>Cadastros</h3><div id="studentList" class="empty">Nenhum aluno cadastrado.</div></div>
+  <div class="panel"><h3>Cadastros</h3><div class="field"><label for="studentSearch">Buscar aluno</label><input id="studentSearch" type="search" placeholder="Digite nome, telefone ou origem..." oninput="renderStudentList()" autocomplete="off"></div><div id="studentList" class="empty">Nenhum aluno cadastrado.</div></div>
  </section>
  <section id="classes" class="view">
   <button class="back" onclick="show('dashboard')">← Início</button><div class="section-title"><h2>Turmas e grade</h2><span>13 aulas semanais</span></div>
@@ -196,8 +196,17 @@ async function restoreBackup(event){
  }finally{input.value=""}
 }
 function saveAdmin(){admin={email1:document.getElementById('adminEmail1').value.trim(),email2:document.getElementById('adminEmail2').value.trim(),phone1:document.getElementById('adminPhone1').value.trim(),phone2:document.getElementById('adminPhone2').value.trim()};persist();document.getElementById('adminSaved').textContent='Contatos salvos no cofre criptografado.'}
+function renderStudentList(){
+ const sl=document.getElementById('studentList'); if(!sl)return;
+ const search=(document.getElementById('studentSearch')?.value||'').trim().toLocaleLowerCase('pt-BR');
+ const entries=db.students.map((student,index)=>({student,index})).sort((a,b)=>String(a.student.name||'').localeCompare(String(b.student.name||''),'pt-BR',{sensitivity:'base'}));
+ const filtered=entries.filter(({student})=>!search||[student.name,student.phone,student.origin,student.type,student.status].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(search)));
+ if(!entries.length){sl.innerHTML='<div class="empty">Nenhum aluno cadastrado.</div>';return;}
+ if(!filtered.length){sl.innerHTML='<div class="empty">Nenhum aluno encontrado para essa busca.</div>';return;}
+ sl.innerHTML=filtered.map(({student,index})=>`<div class="listitem"><b>${esc(student.name||'Sem nome')}</b><div class="muted">${esc(student.origin||'Origem não informada')} · ${esc(student.type||'Tipo não informado')} · ${esc(student.status||'')}</div><div class="muted">${esc(student.phone||'')}</div><button class="btn secondary" style="margin-top:8px" onclick="editStudent(${index})">Editar cadastro</button></div>`).join('');
+}
 function render(){document.getElementById('studentsCount').textContent=db.students.length;let inc=db.finance.filter(x=>x.type==='income').reduce((s,x)=>s+x.value,0),exp=db.finance.filter(x=>x.type==='expense').reduce((s,x)=>s+x.value,0);document.getElementById('income').textContent=money(inc);document.getElementById('expenses').textContent=money(exp);
-let sl=document.getElementById('studentList');sl.innerHTML=db.students.length?db.students.map((s,i)=>`<div class="listitem"><b>${esc(s.name)}</b><div class="muted">${esc(s.origin||'Origem não informada')} · ${esc(s.type||'Tipo não informado')} · ${esc(s.status||'')}</div><div class="muted">${esc(s.phone||'')}</div><button class="btn secondary" style="margin-top:8px" onclick="editStudent(${i})">Editar cadastro</button></div>`).join(''):'<div class="empty">Nenhum aluno cadastrado.</div>';
+renderStudentList();
 let fl=document.getElementById('financeList');fl.innerHTML=db.finance.length?db.finance.slice().reverse().map(f=>`<div class="listitem"><b>${esc(f.desc)}</b> <span class="tag">${f.type==='income'?'Receita':'Despesa'}</span><div class="muted">${f.date||''} · ${money(f.value)}</div></div>`).join(''):'<div class="empty">Nenhum lançamento registrado.</div>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 const classes=[['Segunda','19h','Hatha Yoga','Mare'],['Terça','7h','Hatha Yoga','Mare'],['Terça','9h','Hatha Yoga','Mare'],['Terça','18h15','Hatha Yoga','Emi'],['Terça','19h30','Hatha Yoga','Emi'],['Quarta','19h30','Vinyasa','Emi'],['Quinta','7h','Hatha Yoga','Mare'],['Quinta','18h15','Hatha Yoga','Maira'],['Quinta','19h30','Hatha Yoga','Maira'],['Sexta','18h15','Hatha Yoga','Emi'],['Sexta','19h30','Vinyasa','Emi'],['Sábado','7h30','Hatha Yoga','Gisely'],['Sábado','9h','Hatha Yoga','Gisely']];
