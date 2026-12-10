@@ -99,7 +99,7 @@ nav button{border:0;background:none;color:#82798b;font-size:10px;display:flex;fl
  </section>
  <section id="classes" class="view">
   <button class="back" onclick="show('dashboard')">← Início</button><div class="section-title"><h2>Turmas e grade</h2><span>13 aulas semanais</span></div>
-  <div class="panel"><h3>Aulas do dia</h3><div class="field"><label>Data da aula</label><input id="attendanceDate" type="date" onchange="renderDailyClasses()"></div><div id="dailyClassList"></div></div><div class="panel" id="attendancePanel" style="display:none"><div class="section-title"><h3 id="attendanceTitle">Chamada</h3><span id="attendanceCount"></span></div><div class="muted">Marque quem confirmou. Somente confirmados entram no PDF.</div><div class="field"><label>Adicionar aluno (reposição ou agendamento)</label><select id="addAttendanceStudent"><option value="">Selecione um aluno para adicionar</option></select></div><button type="button" class="btn secondary" onclick="window.addStudentToAttendance()">Adicionar aluno</button><div id="attendanceRoster" style="margin-top:12px"></div><button class="btn" style="width:100%;margin-top:14px" onclick="exportConfirmedClassPDF()">Exportar ficha da aula (PDF)</button><div class="muted" style="margin-top:8px">PDF: Nome, Forma de pagamento, Problema de saúde e Motivo de fazer aula.</div></div><div class="panel"><h3>Grade padrão</h3><div id="classList"></div></div>
+  <div class="panel"><h3>Aulas do dia</h3><div class="field"><label>Data da aula</label><input id="attendanceDate" type="date" onchange="renderDailyClasses();renderDailyAppointments()"></div><div id="dailyClassList"></div></div><div class="panel"><h3>Agendamentos da data</h3><div class="muted">Alunos agendados por cadastro para cada turma.</div><div id="dailyAppointmentsList"><div class="empty">Selecione uma data para consultar.</div></div></div><div class="panel" id="attendancePanel" style="display:none"><div class="section-title"><h3 id="attendanceTitle">Chamada</h3><span id="attendanceCount"></span></div><div class="muted">Marque quem confirmou. Somente confirmados entram no PDF.</div><div class="field"><label>Adicionar aluno (reposição ou agendamento)</label><select id="addAttendanceStudent"><option value="">Selecione um aluno para adicionar</option></select></div><button type="button" class="btn secondary" onclick="window.addStudentToAttendance()">Adicionar aluno</button><div id="attendanceRoster" style="margin-top:12px"></div><button class="btn" style="width:100%;margin-top:14px" onclick="exportConfirmedClassPDF()">Exportar ficha da aula (PDF)</button><div class="muted" style="margin-top:8px">PDF: Nome, Forma de pagamento, Problema de saúde e Motivo de fazer aula.</div></div><div class="panel"><h3>Grade padrão</h3><div id="classList"></div></div>
  </section>
  <section id="finance" class="view">
   <button class="back" onclick="show('dashboard')">← Início</button><div class="section-title"><h2>Financeiro</h2><span>Estrutura inicial</span></div>
@@ -215,6 +215,20 @@ if(!db.attendance) db.attendance={};
 let selectedAttendanceKey=null, selectedClassIndex=null;
 function attendanceKey(date,index){return date+"|"+index}
 function getAttendanceRecord(date,index){const key=attendanceKey(date,index);if(!db.attendance[key]){const c=classes[index],day=c[0].toLocaleLowerCase("pt-BR"),time=c[1].toLocaleLowerCase("pt-BR");const linked=db.students.map((s,i)=>({s,i})).filter(({s})=>{const v=String(s.className||"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ").trim();return v.includes(day)&&v.includes(time)});db.attendance[key]={date,index,students:linked.map(({s,i})=>({studentId:i,name:s.name,status:"aguardando"}))}}return db.attendance[key]}
+function renderDailyAppointments(){
+ const input=document.getElementById("attendanceDate"),box=document.getElementById("dailyAppointmentsList");
+ if(!input||!box)return;
+ const date=input.value;
+ if(!date){box.innerHTML='<div class="empty">Selecione uma data.</div>';return;}
+ const rows=[];
+ classes.forEach((c,i)=>{
+  const rec=db.attendance&&db.attendance[attendanceKey(date,i)];
+  if(!rec||!Array.isArray(rec.students)||!rec.students.length)return;
+  const names=rec.students.map(a=>'<div class="listitem"><b>'+esc(a.name||"Aluno")+'</b><div class="muted">'+esc(a.status||"aguardando")+'</div></div>').join("");
+  rows.push('<div style="margin-bottom:12px"><b>'+esc(c[0])+' · '+esc(c[1])+'</b><div class="muted">'+esc(c[2])+' · '+esc(c[3])+' · '+rec.students.length+' aluno(s)</div>'+names+'</div>');
+ });
+ box.innerHTML=rows.length?rows.join(""):'<div class="empty">Nenhum agendamento encontrado para esta data.</div>';
+}
 function renderDailyClasses(){
  const input=document.getElementById("attendanceDate");
  const date=input.value;
