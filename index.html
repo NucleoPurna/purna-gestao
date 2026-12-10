@@ -99,7 +99,7 @@ nav button{border:0;background:none;color:#82798b;font-size:10px;display:flex;fl
  </section>
  <section id="classes" class="view">
   <button class="back" onclick="show('dashboard')">← Início</button><div class="section-title"><h2>Turmas e grade</h2><span>13 aulas semanais</span></div>
-  <div class="panel"><h3>Aulas do dia</h3><div class="field"><label>Data da aula</label><input id="attendanceDate" type="date" onchange="renderDailyClasses()"></div><div id="dailyClassList"></div></div><div class="panel" id="attendancePanel" style="display:none"><div class="section-title"><h3 id="attendanceTitle">Chamada</h3><span id="attendanceCount"></span></div><div class="muted">Marque quem confirmou. Somente confirmados entram no PDF.</div><div class="field"><label>Adicionar aluno (reposição ou agendamento)</label><select id="addAttendanceStudent" onchange="addStudentToAttendance()"><option value="">Selecione um aluno para adicionar</option></select></div><button class="btn secondary" onclick="addStudentToAttendance()">Adicionar aluno</button><div id="attendanceRoster" style="margin-top:12px"></div><button class="btn" style="width:100%;margin-top:14px" onclick="exportConfirmedClassPDF()">Exportar ficha da aula (PDF)</button><div class="muted" style="margin-top:8px">PDF: Nome, Forma de pagamento, Problema de saúde e Motivo de fazer aula.</div></div><div class="panel"><h3>Grade padrão</h3><div id="classList"></div></div>
+  <div class="panel"><h3>Aulas do dia</h3><div class="field"><label>Data da aula</label><input id="attendanceDate" type="date" onchange="renderDailyClasses()"></div><div id="dailyClassList"></div></div><div class="panel" id="attendancePanel" style="display:none"><div class="section-title"><h3 id="attendanceTitle">Chamada</h3><span id="attendanceCount"></span></div><div class="muted">Marque quem confirmou. Somente confirmados entram no PDF.</div><div class="field"><label>Adicionar aluno (reposição ou agendamento)</label><select id="addAttendanceStudent"><option value="">Selecione um aluno para adicionar</option></select></div><button type="button" class="btn secondary" onclick="window.addStudentToAttendance()">Adicionar aluno</button><div id="attendanceRoster" style="margin-top:12px"></div><button class="btn" style="width:100%;margin-top:14px" onclick="exportConfirmedClassPDF()">Exportar ficha da aula (PDF)</button><div class="muted" style="margin-top:8px">PDF: Nome, Forma de pagamento, Problema de saúde e Motivo de fazer aula.</div></div><div class="panel"><h3>Grade padrão</h3><div id="classList"></div></div>
  </section>
  <section id="finance" class="view">
   <button class="back" onclick="show('dashboard')">← Início</button><div class="section-title"><h2>Financeiro</h2><span>Estrutura inicial</span></div>
@@ -221,7 +221,36 @@ document.getElementById("addAttendanceStudent").innerHTML='<option value="">Sele
 function renderAttendanceRoster(){const rec=db.attendance[selectedAttendanceKey];if(!rec)return;document.getElementById("attendanceCount").textContent=rec.students.length+" alunos";document.getElementById("attendanceRoster").innerHTML=rec.students.length?rec.students.map((a,i)=>`<div class="listitem"><b>${esc(a.name)}</b><div class="muted">${esc(attendancePayment(a))}</div><div class="row" style="margin-top:8px"><button class="btn ${a.status==="confirmou"?"":"secondary"}" onclick="setAttendanceStatus(${i},'confirmou')">Confirmou</button><button class="btn ${a.status==="nao vai"?"":"secondary"}" onclick="setAttendanceStatus(${i},'nao vai')">Não vai</button><button class="btn ${a.status==="aguardando"?"":"secondary"}" onclick="setAttendanceStatus(${i},'aguardando')">Aguardando</button></div></div>`).join(""):'<div class="empty">Nenhum aluno nesta aula. Adicione os agendados.</div>'}
 function attendancePayment(a){const s=db.students[a.studentId];return s?(s.payment||s.type||"Não informado"):"Cadastro não localizado"}
 async function setAttendanceStatus(i,status){const rec=db.attendance[selectedAttendanceKey];if(!rec||!rec.students[i])return;rec.students[i].status=status;await save();renderAttendanceRoster();renderDailyClasses()}
-async function addStudentToAttendance(){const select=document.getElementById("addAttendanceStudent"),index=Number(select.value);if(select.value===""||!db.students[index]){alert("Selecione um aluno.");return}const rec=db.attendance[selectedAttendanceKey];if(rec.students.some(x=>x.studentId===index)){alert("Este aluno já está na lista.");return}if(rec.students.length>=13){alert("Limite de 12 alunos + 1 vaga extra atingido.");return}const s=db.students[index];rec.students.push({studentId:index,name:s.name,status:"aguardando"});select.value="";await save();renderAttendanceRoster();renderDailyClasses()}
+window.addStudentToAttendance = async function(){
+ try {
+  const select=document.getElementById("addAttendanceStudent");
+  if(!select){alert("Não encontrei o seletor de alunos. Reabra a aba Turmas.");return;}
+  const chosen=select.value;
+  if(chosen===""){alert("Selecione um aluno antes de adicionar.");return;}
+  const studentIndex=Number(chosen);
+  const student=db.students[studentIndex];
+  if(!student){alert("Não consegui localizar esse cadastro. Atualize a lista de alunos e tente novamente.");return;}
+  if(!selectedAttendanceKey || !db.attendance || !db.attendance[selectedAttendanceKey]){
+   alert("A aula não está selecionada corretamente. Volte à lista de aulas e abra a turma novamente.");return;
+  }
+  const rec=db.attendance[selectedAttendanceKey];
+  if(rec.students.some(x=>Number(x.studentId)===studentIndex)){
+   alert(student.name+" já está nesta chamada.");return;
+  }
+  if(rec.students.length>=13){alert("Limite de 12 alunos + 1 vaga extra atingido.");return;}
+  rec.students.push({studentId:studentIndex,name:student.name,status:"aguardando"});
+  await persist();
+  select.value="";
+  renderAttendanceRoster();
+  renderDailyClasses();
+  document.getElementById("attendanceCount").textContent=rec.students.length+" alunos";
+  alert(student.name+" foi adicionado à chamada. Total: "+rec.students.length+" aluno(s).");
+ } catch(err) {
+  console.error("Erro ao adicionar aluno à chamada:",err);
+  alert("Não foi possível adicionar o aluno: "+(err && err.message ? err.message : err));
+ }
+};
+
 function exportConfirmedClassPDF(){const rec=db.attendance[selectedAttendanceKey];if(!rec)return;const confirmed=rec.students.filter(a=>a.status==="confirmou");if(!confirmed.length){alert("Não há alunos confirmados para exportar.");return}const c=classes[selectedClassIndex],date=new Date(rec.date+"T12:00:00").toLocaleDateString("pt-BR");const rows=confirmed.map(a=>{const s=db.students[a.studentId]||{};return `<tr><td>${esc(a.name)}</td><td>${esc(s.payment||s.type||"Não informado")}</td><td>${esc(s.health||"Não informado")}</td><td>${esc(s.goal||"Não informado")}</td></tr>`}).join("");const w=window.open("","_blank");if(!w){alert("O navegador bloqueou a janela. Permita pop-ups para este site e tente novamente.");return}w.document.write(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><title>Ficha da aula - Purna</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#222}h1{font-size:20px;color:#56327c}p{font-size:12px;color:#555}table{width:100%;border-collapse:collapse;margin-top:18px;font-size:11px}th,td{border:1px solid #bbb;padding:8px;text-align:left;vertical-align:top}th{background:#eee}button{padding:10px 16px;margin-bottom:15px}@media print{button{display:none}body{padding:0}}</style></head><body><button onclick="window.print()">Imprimir / Salvar em PDF</button><h1>Núcleo Purna · Ficha da aula</h1><p>${esc(c[0])} · ${esc(c[1])} · ${esc(c[2])} · Profª ${esc(c[3])}<br>${date} · ${confirmed.length} aluno(s) confirmado(s)</p><table><thead><tr><th>Nome</th><th>Forma de pagamento</th><th>Problema de saúde</th><th>Motivo de fazer aula</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);w.document.close()}
 document.getElementById('classList').innerHTML=classes.map(c=>`<div class="listitem"><b>${c[0]} · ${c[1]}</b><div class="muted">${c[2]} · ${c[3]} <span class="tag">Limite 12</span></div></div>`).join('');
 document.getElementById("attendanceDate").value=new Date().toISOString().slice(0,10);
