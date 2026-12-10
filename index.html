@@ -197,7 +197,7 @@ async function restoreBackup(event){
 }
 function saveAdmin(){admin={email1:document.getElementById('adminEmail1').value.trim(),email2:document.getElementById('adminEmail2').value.trim(),phone1:document.getElementById('adminPhone1').value.trim(),phone2:document.getElementById('adminPhone2').value.trim()};persist();document.getElementById('adminSaved').textContent='Contatos salvos no cofre criptografado.'}
 function render(){document.getElementById('studentsCount').textContent=db.students.length;let inc=db.finance.filter(x=>x.type==='income').reduce((s,x)=>s+x.value,0),exp=db.finance.filter(x=>x.type==='expense').reduce((s,x)=>s+x.value,0);document.getElementById('income').textContent=money(inc);document.getElementById('expenses').textContent=money(exp);
-let sl=document.getElementById('studentList');sl.innerHTML=db.students.length?db.students.map((s,i)=>`<div class="listitem"><b>${esc(s.name)}</b><div class="muted">${esc(s.origin||'Origem não informada')} · ${esc(s.type)}</div></div>`).join(''):'<div class="empty">Nenhum aluno cadastrado.</div>';
+let sl=document.getElementById('studentList');sl.innerHTML=db.students.length?db.students.map((s,i)=>`<div class="listitem"><b>${esc(s.name)}</b><div class="muted">${esc(s.origin||'Origem não informada')} · ${esc(s.type||'Tipo não informado')} · ${esc(s.status||'')}</div><div class="muted">${esc(s.phone||'')}</div><button class="btn secondary" style="margin-top:8px" onclick="editStudent(${i})">Editar cadastro</button></div>`).join(''):'<div class="empty">Nenhum aluno cadastrado.</div>';
 let fl=document.getElementById('financeList');fl.innerHTML=db.finance.length?db.finance.slice().reverse().map(f=>`<div class="listitem"><b>${esc(f.desc)}</b> <span class="tag">${f.type==='income'?'Receita':'Despesa'}</span><div class="muted">${f.date||''} · ${money(f.value)}</div></div>`).join(''):'<div class="empty">Nenhum lançamento registrado.</div>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 const classes=[['Segunda','19h','Hatha Yoga','Mare'],['Terça','7h','Hatha Yoga','Mare'],['Terça','9h','Hatha Yoga','Mare'],['Terça','18h15','Hatha Yoga','Emi'],['Terça','19h30','Hatha Yoga','Emi'],['Quarta','19h30','Vinyasa','Emi'],['Quinta','7h','Hatha Yoga','Mare'],['Quinta','18h15','Hatha Yoga','Maira'],['Quinta','19h30','Hatha Yoga','Maira'],['Sexta','18h15','Hatha Yoga','Emi'],['Sexta','19h30','Vinyasa','Emi'],['Sábado','7h30','Hatha Yoga','Gisely'],['Sábado','9h','Hatha Yoga','Gisely']];
@@ -215,4 +215,42 @@ if ("serviceWorker" in navigator) {
   });
 }
 </script>
+
+<div id="studentEditModal" style="display:none;position:fixed;inset:0;z-index:50;background:#21152dcc;overflow:auto;padding:18px">
+ <div style="max-width:560px;margin:18px auto;background:#fff;border-radius:18px;padding:20px">
+  <h2 style="color:#56327c;margin-top:0">Editar cadastro do aluno</h2>
+  <div id="studentEditFields"></div>
+  <div class="row" style="margin-top:14px"><button class="btn" onclick="saveStudentEdit()">Salvar alterações</button><button class="btn secondary" onclick="closeStudentEdit()">Cancelar</button></div>
+  <div id="studentEditError" class="muted" style="margin-top:8px"></div>
+ </div>
+</div>
+<script>
+let editingStudentIndex=null;
+const studentEditFields=[
+ ['name','Nome completo','text'],['phone','Celular / WhatsApp','tel'],['birth','Data de nascimento','date'],['startDate','Data da primeira aula','date'],
+ ['origin','Origem do aluno','text'],['type','Plano / tipo de vínculo','text'],['amount','Valor do plano / mensalidade (R$)','number'],['payment','Forma de pagamento','text'],
+ ['dueDay','Dia de vencimento','number'],['dueDate','Próximo vencimento','date'],['className','Turma principal','text'],['goal','Objetivo com a prática','textarea'],
+ ['health','Problema de saúde','textarea'],['healthForm','Ficha de saúde recebida?','text'],['status','Situação do cadastro','text']
+];
+function editStudent(index){
+ const student=db.students[index]; if(!student)return; editingStudentIndex=index;
+ document.getElementById('studentEditFields').innerHTML=studentEditFields.map(([key,label,type])=>{
+  const value=student[key]??''; const safe=esc(value);
+  if(type==='textarea')return `<div class="field"><label>${label}</label><textarea id="editStudent_${key}" rows="2">${safe}</textarea></div>`;
+  return `<div class="field"><label>${label}</label><input id="editStudent_${key}" type="${type}" value="${safe}"></div>`;
+ }).join('');
+ document.getElementById('studentEditError').textContent='';
+ document.getElementById('studentEditModal').style.display='block';
+}
+function closeStudentEdit(){document.getElementById('studentEditModal').style.display='none';editingStudentIndex=null}
+async function saveStudentEdit(){
+ if(editingStudentIndex===null||!db.students[editingStudentIndex])return;
+ const updated={...db.students[editingStudentIndex]};
+ for(const [key,,type] of studentEditFields){const el=document.getElementById('editStudent_'+key);if(!el)continue;updated[key]=type==='number'?(el.value===''?'':Number(el.value)):el.value.trim()}
+ if(!updated.name){document.getElementById('studentEditError').textContent='O nome completo é obrigatório.';return}
+ db.students[editingStudentIndex]=updated;
+ try{await persist();render();closeStudentEdit();alert('Cadastro atualizado com sucesso.')}catch(err){db.students[editingStudentIndex]=updated;document.getElementById('studentEditError').textContent='Não foi possível salvar. Mantenha o aplicativo aberto e tente novamente.';console.error(err)}
+}
+</script>
+
 </body></html>
